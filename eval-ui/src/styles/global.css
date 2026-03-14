@@ -1,0 +1,36 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  /* CUSTOMIZE: Adjust these design tokens to match your brand */
+  --bg: #FAFAF9;
+  --text: #1A1A1A;
+  --text-secondary: #6B7280;
+  --accent: #2563EB;
+  --success: #16A34A;
+  --warning: #D97706;
+  --error: #DC2626;
+  --surface: #FFFFFF;
+  --border: #E5E5E5;
+  --border-light: #F0F0EF;
+}
+
+body {
+  font-family: -apple-system, 'Inter', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+input, select, button {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}

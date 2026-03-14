@@ -1,0 +1,15 @@
+{
+  "planPath": "docs/plans/2026-03-14-spatial-bench-implementation.md",
+  "tasks": [
+    {"id": 1, "subject": "Task 1: Project Setup and Scorer", "status": "pending"},
+    {"id": 2, "subject": "Task 2: Dataset Generator", "status": "pending", "blockedBy": [1]},
+    {"id": 3, "subject": "Task 3: FastAPI Server — Models and Categories Endpoints", "status": "pending", "blockedBy": [1, 2]},
+    {"id": 4, "subject": "Task 4: Eval Runner — llama.cpp Client with GBNF", "status": "pending", "blockedBy": [1]},
+    {"id": 5, "subject": "Task 5: WebSocket Eval Endpoint", "status": "pending", "blockedBy": [3, 4]},
+    {"id": 6, "subject": "Task 6: Frontend — Prompt Dialog Component", "status": "pending"},
+    {"id": 7, "subject": "Task 7: Frontend — Wire Prompt into App and WebSocket", "status": "pending", "blockedBy": [6]},
+    {"id": 8, "subject": "Task 8: Integration Test", "status": "pending", "blockedBy": [5]},
+    {"id": 9, "subject": "Task 9: Generate Dataset and Manual E2E Verification", "status": "pending", "blockedBy": [5, 7, 8]}
+  ],
+  "lastUpdated": "2026-03-14T00:00:00Z"
+}
