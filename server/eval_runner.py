@@ -10,17 +10,11 @@ import httpx
 
 LLAMA_SERVER_URL = os.environ.get("LLAMA_SERVER_URL", "https://llama.ai.rkth.io")
 
-BBOX_JSON_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "x": {"type": "integer"},
-        "y": {"type": "integer"},
-        "width": {"type": "integer"},
-        "height": {"type": "integer"},
-    },
-    "required": ["x", "y", "width", "height"],
-    "additionalProperties": False,
-}
+# GBNF grammar that constrains output to {"x": N, "y": N, "width": N, "height": N}
+# where N is a 1-4 digit non-negative integer (0-9999), covering all image resolutions
+BBOX_GBNF_GRAMMAR = r"""root   ::= "{" ws "\"x\"" ws ":" ws int "," ws "\"y\"" ws ":" ws int "," ws "\"width\"" ws ":" ws int "," ws "\"height\"" ws ":" ws int ws "}"
+int    ::= "0" | [1-9] [0-9]? [0-9]? [0-9]?
+ws     ::= [ \t\n]*"""
 
 DEFAULT_PROMPT = """\
 You are a vision system that detects simple geometric shapes in images.
@@ -97,7 +91,7 @@ def build_chat_completion_request(
                 ],
             }
         ],
-        "json_schema": BBOX_JSON_SCHEMA,
+        "grammar": BBOX_GBNF_GRAMMAR,
         "max_tokens": sampling_params.get("n_predict", 512),
         "temperature": sampling_params.get("temperature", 0.1),
         "top_p": sampling_params.get("top_p", 0.9),

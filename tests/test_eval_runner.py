@@ -1,12 +1,15 @@
 # tests/test_eval_runner.py
-from server.eval_runner import build_chat_completion_request, parse_bbox_response, BBOX_JSON_SCHEMA
+from server.eval_runner import build_chat_completion_request, parse_bbox_response, BBOX_GBNF_GRAMMAR
 
-def test_bbox_json_schema_has_required_fields():
-    assert BBOX_JSON_SCHEMA["type"] == "object"
-    for key in ("x", "y", "width", "height"):
-        assert key in BBOX_JSON_SCHEMA["properties"]
-        assert BBOX_JSON_SCHEMA["properties"][key]["type"] == "integer"
-    assert set(BBOX_JSON_SCHEMA["required"]) == {"x", "y", "width", "height"}
+def test_gbnf_grammar_structure():
+    assert "root" in BBOX_GBNF_GRAMMAR
+    assert "x" in BBOX_GBNF_GRAMMAR
+    assert "y" in BBOX_GBNF_GRAMMAR
+    assert "width" in BBOX_GBNF_GRAMMAR
+    assert "height" in BBOX_GBNF_GRAMMAR
+    # Verify int rule constrains to 0 or 1-4 digit numbers (no leading zeros, max 4 digits)
+    assert "[1-9]" in BBOX_GBNF_GRAMMAR
+    assert '"0"' in BBOX_GBNF_GRAMMAR
 
 def test_parse_bbox_response_valid():
     raw = '{"x": 10, "y": 20, "width": 50, "height": 50}'
@@ -24,7 +27,7 @@ def test_build_chat_completion_request():
         image_b64="abc123",
         sampling_params={"temperature": 0.1, "top_p": 0.9, "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.1, "n_predict": 512, "seed": 42},
     )
-    assert req["json_schema"] == BBOX_JSON_SCHEMA
+    assert req["grammar"] == BBOX_GBNF_GRAMMAR
     assert req["model"] == "test-model"
     assert req["messages"][0]["role"] == "user"
     assert req["messages"][0]["content"][0]["type"] == "image_url"
