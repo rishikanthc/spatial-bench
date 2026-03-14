@@ -22,7 +22,55 @@ BBOX_JSON_SCHEMA = {
     "additionalProperties": False,
 }
 
-DEFAULT_PROMPT = "Locate the shape in this image and return its bounding box as JSON with keys x, y, width, height in pixel coordinates."
+DEFAULT_PROMPT = """\
+You are a vision system that detects simple geometric shapes in images.
+
+Your task is to locate the target shape in the image and return a bounding box.
+
+Definition of Bounding Box
+The bounding box should tightly enclose the visible pixels of the shape.
+
+Use the following coordinate system:
+
+• The origin (0,0) is the TOP-LEFT corner of the image
+• x increases to the right
+• y increases downward
+• width and height are measured in pixels
+
+Bounding Box Format
+
+Return ONLY valid JSON with the following fields:
+
+{
+  "x": <integer>,
+  "y": <integer>,
+  "width": <integer>,
+  "height": <integer>
+}
+
+Where:
+
+x = horizontal coordinate of the top-left corner of the box
+y = vertical coordinate of the top-left corner of the box
+width = width of the box in pixels
+height = height of the box in pixels
+
+Requirements
+
+• The bounding box must tightly contain the shape
+• Do NOT include extra padding
+• Do NOT include explanation text
+• Do NOT output anything except JSON
+• Coordinates must be integers
+
+If the shape cannot be confidently detected, return:
+
+{
+  "x": -1,
+  "y": -1,
+  "width": -1,
+  "height": -1
+}"""
 
 
 def build_chat_completion_request(

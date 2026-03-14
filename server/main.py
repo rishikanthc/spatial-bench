@@ -12,7 +12,12 @@ from server.scorer import score_bbox
 LLAMA_SERVER_URL = os.environ.get("LLAMA_SERVER_URL", "https://llama.ai.rkth.io")
 DATASET_DIR = os.environ.get("DATASET_DIR", "dataset/output")
 
+from fastapi.staticfiles import StaticFiles
+
 app = FastAPI()
+
+# Serve dataset images at /dataset/
+app.mount("/dataset", StaticFiles(directory=DATASET_DIR), name="dataset")
 
 def _load_manifest() -> dict:
     manifest_path = os.path.join(DATASET_DIR, "manifest.json")
@@ -116,7 +121,7 @@ async def websocket_eval(ws: WebSocket):
                 "prompt": prompt,
                 "response": result["content"],
                 "expected": json.dumps(gt_bbox),
-                "score": {"score": scores["iou"], "details": scores},
+                "score": {"score": scores["iou"], "details": {**scores, "image_path": f"/dataset/{task['path']}"}},
                 "tokens_per_sec": result["tokens_per_sec"],
                 "latency_ms": result["latency_ms"],
                 "tokens_generated": result["tokens_generated"],

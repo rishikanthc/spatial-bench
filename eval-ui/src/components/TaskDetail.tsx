@@ -24,8 +24,7 @@ export function TaskDetail({ result }: Props) {
     : result.score.score >= 0.5 ? 'var(--warning)'
     : 'var(--error)';
 
-  const details = result.score.details || {};
-  const isCodeGen = 'extracted_code' in details || 'test_code' in details;
+  const details = (result.score.details || {}) as Record<string, string | number>;
 
   const labelStyle: React.CSSProperties = {
     fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: '0.1em',
@@ -68,49 +67,47 @@ export function TaskDetail({ result }: Props) {
         </pre>
       )}
 
-      {isCodeGen ? (
-        <div style={{ marginTop: 8 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <div>
-              <p style={labelStyle}>Generated Code</p>
-              <pre style={codeBlockStyle}>
-                {details.extracted_code as string || result.response}
-              </pre>
-            </div>
-            <div>
-              <p style={labelStyle}>Test Assertions</p>
-              <pre style={codeBlockStyle}>
-                {details.test_code as string || result.expected}
-              </pre>
-            </div>
+      {/* Image + Response + Expected in 3-column layout */}
+      <div style={{ display: 'grid', gridTemplateColumns: details.image_path ? '120px 1fr 1fr' : '1fr 1fr', gap: 16, marginTop: 8 }}>
+        {details.image_path && (
+          <div>
+            <p style={labelStyle}>Image</p>
+            <img
+              src={details.image_path as string}
+              alt={result.task_name}
+              style={{
+                width: '100%', height: 'auto',
+                border: '1px solid var(--border)',
+                background: '#fff',
+              }}
+            />
           </div>
-          {(details.stdout as string || details.stderr as string) && (
-            <div style={{ marginTop: 12 }}>
-              <p style={labelStyle}>Execution Output</p>
-              <pre style={{
-                ...codeBlockStyle,
-                background: result.score.score >= 0.8 ? '#F0FDF4' : '#FEF2F2',
-              }}>
-                {details.stdout as string || ''}{details.stderr ? `\n${details.stderr}` : ''}
-                {details.returncode !== undefined && `\nexit code: ${details.returncode}`}
-              </pre>
-            </div>
-          )}
+        )}
+        <div>
+          <p style={labelStyle}>Response</p>
+          <pre style={codeBlockStyle}>
+            {formatResponse(result)}
+          </pre>
         </div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 8 }}>
-          <div>
-            <p style={labelStyle}>Response</p>
-            <pre style={codeBlockStyle}>
-              {formatResponse(result)}
-            </pre>
-          </div>
-          <div>
-            <p style={labelStyle}>Expected</p>
-            <pre style={codeBlockStyle}>
-              {formatExpected(result)}
-            </pre>
-          </div>
+        <div>
+          <p style={labelStyle}>Expected</p>
+          <pre style={codeBlockStyle}>
+            {formatExpected(result)}
+          </pre>
+        </div>
+      </div>
+
+      {/* IoU and per-component errors */}
+      {details.iou !== undefined && (
+        <div style={{
+          display: 'flex', gap: 24, marginTop: 8,
+          fontSize: '0.75rem', fontFamily: 'ui-monospace, monospace', color: 'var(--text-secondary)',
+        }}>
+          <span>IoU: {(details.iou as number).toFixed(3)}</span>
+          {details.error_x !== undefined && <span>err_x: {details.error_x as number}px</span>}
+          {details.error_y !== undefined && <span>err_y: {details.error_y as number}px</span>}
+          {details.error_width !== undefined && <span>err_w: {details.error_width as number}px</span>}
+          {details.error_height !== undefined && <span>err_h: {details.error_height as number}px</span>}
         </div>
       )}
 
