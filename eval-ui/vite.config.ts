@@ -8,7 +8,8 @@ export default defineConfig({
     proxy: {
       // CUSTOMIZE: Point these at your backend
       '/api': 'http://localhost:8000',
-      '/ws': { target: 'ws://localhost:8000', ws: true }
+      '/ws': { target: 'ws://localhost:8000', ws: true },
+      '/dataset': 'http://localhost:8000'
     }
   }
 })
