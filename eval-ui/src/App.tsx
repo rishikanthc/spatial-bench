@@ -78,7 +78,7 @@ function App() {
       .then((data) => {
         const cats: Category[] = data.categories || [];
         setCategories(cats);
-        setSelectedCategories(cats.map((c) => c.id));
+        setSelectedCategories(cats.filter((c) => c.id.startsWith("768x768")).map((c) => c.id));
       })
       .catch(() => setError("Failed to load categories"))
       .finally(() => setCategoriesLoading(false));
