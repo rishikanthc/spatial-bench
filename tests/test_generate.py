@@ -10,8 +10,8 @@ def test_generate_creates_manifest():
         assert os.path.exists(manifest_path)
         with open(manifest_path) as f:
             manifest = json.load(f)
-        # 4 resolutions x 3 sizes x 2 images = 24
-        assert len(manifest["images"]) == 24
+        # 3 resolutions x 3 sizes x 2 images = 18
+        assert len(manifest["images"]) == 18
 
 def test_generate_images_exist():
     with tempfile.TemporaryDirectory() as tmpdir:

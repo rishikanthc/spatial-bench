@@ -5,7 +5,7 @@ import os
 import random
 from PIL import Image, ImageDraw
 
-RESOLUTIONS = [(224, 224), (384, 384), (512, 512), (768, 768)]
+RESOLUTIONS = [(512, 512), (768, 768), (1024, 1024)]
 SIZE_CATEGORIES = {
     "small": 0.08,
     "medium": 0.20,

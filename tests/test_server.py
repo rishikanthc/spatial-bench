@@ -26,7 +26,7 @@ def test_categories_endpoint(client):
     assert resp.status_code == 200
     data = resp.json()
     cats = data["categories"]
-    assert len(cats) == 12
+    assert len(cats) == 9
     for cat in cats:
         assert "id" in cat
         assert "name" in cat

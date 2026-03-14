@@ -24,7 +24,7 @@ def test_full_pipeline_categories():
         resp = client.get("/api/categories")
         assert resp.status_code == 200
         cats = resp.json()["categories"]
-        assert len(cats) == 12
+        assert len(cats) == 9
 
         # Verify each category has correct task count
         for cat in cats:
