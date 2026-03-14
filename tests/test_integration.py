@@ -24,11 +24,13 @@ def test_full_pipeline_categories():
         resp = client.get("/api/categories")
         assert resp.status_code == 200
         cats = resp.json()["categories"]
-        assert len(cats) == 9
+        # 9 localization + 9 grid = 18 categories
+        assert len(cats) == 18
 
-        # Verify each category has correct task count
+        # Verify each category has correct task count and parent_category
         for cat in cats:
             assert cat["task_count"] == 2
+            assert cat["parent_category"] in ("localization", "grid_localization")
 
         # Verify manifest images are loadable
         with open(os.path.join(tmpdir, "manifest.json")) as f:

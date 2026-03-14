@@ -1,24 +1,12 @@
 import { useState } from 'react';
 import type { TaskResult } from '../types';
 import { BBoxOverlay } from './BBoxOverlay';
+import { GridOverlay } from './GridOverlay';
 
 interface Props {
   result: TaskResult;
 }
 
-/**
- * Detailed breakdown of a single task result.
- *
- * Automatically detects code generation tasks (by checking for
- * `extracted_code` in score details) and shows a specialized layout
- * with generated code, test assertions, and execution output.
- *
- * For all other tasks, shows response vs expected side-by-side
- * with pretty-printed JSON when possible.
- *
- * CUSTOMIZE: Add detection for other special task types by checking
- * the `details` object for type-specific keys.
- */
 export function TaskDetail({ result }: Props) {
   const [showPrompt, setShowPrompt] = useState(false);
   const scoreColor = result.score.score >= 0.8 ? 'var(--success)'
@@ -26,6 +14,7 @@ export function TaskDetail({ result }: Props) {
     : 'var(--error)';
 
   const details = (result.score.details || {}) as Record<string, string | number>;
+  const taskType = details.task_type as string || 'localization';
 
   const labelStyle: React.CSSProperties = {
     fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: '0.1em',
@@ -42,6 +31,107 @@ export function TaskDetail({ result }: Props) {
   };
   const formatExpected = (r: TaskResult) => {
     try { return JSON.stringify(JSON.parse(r.expected), null, 2); } catch { return r.expected; }
+  };
+
+  const renderOverlay = () => {
+    if (!details.image_path) return null;
+
+    if (taskType === 'grid_localization') {
+      const gridSize = details.grid_size as number;
+      let predRow: number | null = null;
+      let predCol: number | null = null;
+      try {
+        const parsed = JSON.parse(result.response);
+        if (parsed && typeof parsed.row === 'number') {
+          predRow = parsed.row;
+          predCol = parsed.col;
+        }
+      } catch { /* ignore */ }
+
+      let gtRow = 0, gtCol = 0;
+      try {
+        const gt = JSON.parse(result.expected);
+        gtRow = gt.row;
+        gtCol = gt.col;
+      } catch { /* ignore */ }
+
+      return (
+        <div>
+          <p style={labelStyle}>Overlay</p>
+          <GridOverlay
+            imageSrc={details.image_path as string}
+            gridSize={gridSize}
+            predictedRow={predRow}
+            predictedCol={predCol}
+            gtRow={gtRow}
+            gtCol={gtCol}
+            displayWidth={200}
+          />
+        </div>
+      );
+    }
+
+    // Localization (bbox)
+    let predBox: { x: number; y: number; width: number; height: number } | null = null;
+    try {
+      const parsed = JSON.parse(result.response);
+      if (parsed && typeof parsed.x === 'number') predBox = parsed;
+    } catch { /* ignore */ }
+
+    let gtBox = { x: 0, y: 0, width: 0, height: 0 };
+    try {
+      gtBox = JSON.parse(result.expected);
+    } catch { /* ignore */ }
+
+    return (
+      <div>
+        <p style={labelStyle}>Overlay</p>
+        <BBoxOverlay
+          imageSrc={details.image_path as string}
+          predicted={predBox}
+          groundTruth={gtBox}
+          displayWidth={200}
+        />
+      </div>
+    );
+  };
+
+  const renderMetrics = () => {
+    if (taskType === 'grid_localization') {
+      return (
+        <div style={{
+          display: 'flex', gap: 24, marginTop: 8,
+          fontSize: '0.75rem', fontFamily: 'ui-monospace, monospace', color: 'var(--text-secondary)',
+        }}>
+          <span style={{ color: details.exact_match === 1 ? 'var(--success)' : 'var(--error)' }}>
+            {details.exact_match === 1 ? 'exact match' : 'wrong cell'}
+          </span>
+          {details.manhattan_distance !== undefined && Number(details.manhattan_distance) >= 0 && (
+            <span>manhattan: {details.manhattan_distance as number}</span>
+          )}
+          {details.chebyshev_distance !== undefined && Number(details.chebyshev_distance) >= 0 && (
+            <span>chebyshev: {details.chebyshev_distance as number}</span>
+          )}
+        </div>
+      );
+    }
+
+    if (details.iou !== undefined) {
+      return (
+        <div style={{
+          display: 'flex', gap: 24, marginTop: 8,
+          fontSize: '0.75rem', fontFamily: 'ui-monospace, monospace', color: 'var(--text-secondary)',
+        }}>
+          <span>IoU: {(details.iou as number).toFixed(3)}</span>
+          {details.error_x !== undefined && <span>err_x: {details.error_x as number}px</span>}
+          {details.error_y !== undefined && <span>err_y: {details.error_y as number}px</span>}
+          {details.error_width !== undefined && <span>err_w: {details.error_width as number}px</span>}
+          {details.error_height !== undefined && <span>err_h: {details.error_height as number}px</span>}
+        </div>
+      );
+    }
+
+    return null;
   };
 
   return (
@@ -68,32 +158,9 @@ export function TaskDetail({ result }: Props) {
         </pre>
       )}
 
-      {/* Image with bbox overlay + Response + Expected */}
+      {/* Overlay + Response + Expected */}
       <div style={{ display: 'grid', gridTemplateColumns: details.image_path ? '220px 1fr 1fr' : '1fr 1fr', gap: 16, marginTop: 8 }}>
-        {details.image_path && (() => {
-          let predBox: { x: number; y: number; width: number; height: number } | null = null;
-          try {
-            const parsed = JSON.parse(result.response);
-            if (parsed && typeof parsed.x === 'number') predBox = parsed;
-          } catch { /* ignore */ }
-
-          let gtBox = { x: 0, y: 0, width: 0, height: 0 };
-          try {
-            gtBox = JSON.parse(result.expected);
-          } catch { /* ignore */ }
-
-          return (
-            <div>
-              <p style={labelStyle}>Overlay</p>
-              <BBoxOverlay
-                imageSrc={details.image_path as string}
-                predicted={predBox}
-                groundTruth={gtBox}
-                displayWidth={200}
-              />
-            </div>
-          );
-        })()}
+        {renderOverlay()}
         <div>
           <p style={labelStyle}>Response</p>
           <pre style={codeBlockStyle}>
@@ -108,19 +175,7 @@ export function TaskDetail({ result }: Props) {
         </div>
       </div>
 
-      {/* IoU and per-component errors */}
-      {details.iou !== undefined && (
-        <div style={{
-          display: 'flex', gap: 24, marginTop: 8,
-          fontSize: '0.75rem', fontFamily: 'ui-monospace, monospace', color: 'var(--text-secondary)',
-        }}>
-          <span>IoU: {(details.iou as number).toFixed(3)}</span>
-          {details.error_x !== undefined && <span>err_x: {details.error_x as number}px</span>}
-          {details.error_y !== undefined && <span>err_y: {details.error_y as number}px</span>}
-          {details.error_width !== undefined && <span>err_w: {details.error_width as number}px</span>}
-          {details.error_height !== undefined && <span>err_h: {details.error_height as number}px</span>}
-        </div>
-      )}
+      {renderMetrics()}
 
       <div style={{
         display: 'flex', gap: 24, marginTop: 8,

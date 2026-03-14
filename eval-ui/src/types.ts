@@ -37,6 +37,8 @@ export interface Category {
   name: string;
   description: string;
   task_count: number;
+  parent_category?: string;
+  task_type?: string;
 }
 
 // --- Evaluation Results ---

@@ -1,4 +1,4 @@
-from server.scorer import compute_iou, score_bbox
+from server.scorer import compute_iou, score_bbox, score_grid
 
 def test_iou_perfect_overlap():
     box = {"x": 10, "y": 20, "width": 50, "height": 50}
@@ -29,3 +29,21 @@ def test_score_bbox_perfect():
     result = score_bbox(box, box)
     assert result["iou"] == 1.0
     assert result["error_x"] == 0
+
+def test_score_grid_exact_match():
+    result = score_grid({"row": 1, "col": 2}, {"row": 1, "col": 2}, grid_size=3)
+    assert result["exact_match"] == 1.0
+    assert result["manhattan_distance"] == 0
+    assert result["chebyshev_distance"] == 0
+
+def test_score_grid_wrong_cell():
+    result = score_grid({"row": 0, "col": 0}, {"row": 2, "col": 2}, grid_size=3)
+    assert result["exact_match"] == 0.0
+    assert result["manhattan_distance"] == 4
+    assert result["chebyshev_distance"] == 2
+
+def test_score_grid_adjacent():
+    result = score_grid({"row": 1, "col": 1}, {"row": 1, "col": 2}, grid_size=6)
+    assert result["exact_match"] == 0.0
+    assert result["manhattan_distance"] == 1
+    assert result["chebyshev_distance"] == 1

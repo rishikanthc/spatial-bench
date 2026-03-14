@@ -78,7 +78,7 @@ function App() {
       .then((data) => {
         const cats: Category[] = data.categories || [];
         setCategories(cats);
-        setSelectedCategories(cats.filter((c) => c.id.startsWith("768x768")).map((c) => c.id));
+        setSelectedCategories(cats.filter((c) => c.id.includes("768x768")).map((c) => c.id));
       })
       .catch(() => setError("Failed to load categories"))
       .finally(() => setCategoriesLoading(false));
@@ -219,7 +219,7 @@ function App() {
           fontSize: "1.75rem", fontWeight: 300,
           marginBottom: 48, letterSpacing: "-0.02em",
         }}>
-          eval-app
+          spatial-bench
         </h1>
 
         {error && (
@@ -231,7 +231,7 @@ function App() {
         <ModelSelector value={model} onChange={setModel} />
         <PromptDialog value={prompt} onChange={setPrompt} />
 
-        {/* Category selection */}
+        {/* Category selection — grouped by parent category */}
         <div style={{ marginTop: 32 }}>
           <label style={{
             display: "block", fontSize: "0.75rem", textTransform: "uppercase",
@@ -243,36 +243,83 @@ function App() {
             <p style={{ color: "var(--text-secondary)", fontSize: "0.875rem" }}>
               Loading categories...
             </p>
-          ) : (
-            <div style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-              gap: 8,
-            }}>
-              {categories.map((cat) => (
-                <label key={cat.id} style={{
-                  display: "flex", alignItems: "center", gap: 8,
-                  padding: "10px 14px",
-                  background: selectedCategories.includes(cat.id) ? "var(--surface)" : "transparent",
-                  border: "1px solid var(--border)", cursor: "pointer",
-                  fontSize: "0.875rem", transition: "background 0.15s ease",
-                }}>
-                  <input
-                    type="checkbox"
-                    checked={selectedCategories.includes(cat.id)}
-                    onChange={() => toggleCategory(cat.id)}
-                    style={{ accentColor: "var(--accent)" }}
-                  />
-                  <span>{cat.name}</span>
-                  <span style={{
-                    marginLeft: "auto", fontSize: "0.75rem", color: "var(--text-secondary)",
-                  }}>
-                    {cat.task_count}
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
+          ) : (() => {
+            const groups: Record<string, typeof categories> = {};
+            for (const cat of categories) {
+              const parent = cat.parent_category || "other";
+              if (!groups[parent]) groups[parent] = [];
+              groups[parent].push(cat);
+            }
+            const groupLabels: Record<string, string> = {
+              localization: "Localization",
+              grid_localization: "Grid Localization",
+            };
+            return (
+              <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+                {Object.entries(groups).map(([parent, cats]) => {
+                  const allIds = cats.map((c) => c.id);
+                  const allSelected = allIds.every((id) => selectedCategories.includes(id));
+                  const someSelected = allIds.some((id) => selectedCategories.includes(id));
+                  const toggleGroup = () => {
+                    if (allSelected) {
+                      setSelectedCategories((prev) => prev.filter((id) => !allIds.includes(id)));
+                    } else {
+                      setSelectedCategories((prev) => [...new Set([...prev, ...allIds])]);
+                    }
+                  };
+                  return (
+                    <div key={parent}>
+                      <label style={{
+                        display: "flex", alignItems: "center", gap: 8,
+                        marginBottom: 8, cursor: "pointer",
+                        fontSize: "0.8125rem", fontWeight: 500,
+                      }}>
+                        <input
+                          type="checkbox"
+                          checked={allSelected}
+                          ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                          onChange={toggleGroup}
+                          style={{ accentColor: "var(--accent)" }}
+                        />
+                        {groupLabels[parent] || parent}
+                        <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", fontWeight: 400 }}>
+                          ({cats.reduce((s, c) => s + c.task_count, 0)} tasks)
+                        </span>
+                      </label>
+                      <div style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
+                        gap: 6, paddingLeft: 24,
+                      }}>
+                        {cats.map((cat) => (
+                          <label key={cat.id} style={{
+                            display: "flex", alignItems: "center", gap: 8,
+                            padding: "8px 12px",
+                            background: selectedCategories.includes(cat.id) ? "var(--surface)" : "transparent",
+                            border: "1px solid var(--border)", cursor: "pointer",
+                            fontSize: "0.8125rem", transition: "background 0.15s ease",
+                          }}>
+                            <input
+                              type="checkbox"
+                              checked={selectedCategories.includes(cat.id)}
+                              onChange={() => toggleCategory(cat.id)}
+                              style={{ accentColor: "var(--accent)" }}
+                            />
+                            <span>{cat.name}</span>
+                            <span style={{
+                              marginLeft: "auto", fontSize: "0.6875rem", color: "var(--text-secondary)",
+                            }}>
+                              {cat.task_count}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
 
         <SamplingConfig params={params} onChange={setParams} />

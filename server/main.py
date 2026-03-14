@@ -5,14 +5,17 @@ import os
 
 import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
 
-from server.eval_runner import run_completion, parse_bbox_response, DEFAULT_PROMPT, load_image_as_base64
-from server.scorer import score_bbox
+from server.eval_runner import (
+    run_completion, parse_bbox_response, parse_grid_response,
+    DEFAULT_PROMPT, grid_prompt, load_image_as_base64,
+    BBOX_GBNF_GRAMMAR, grid_gbnf_grammar,
+)
+from server.scorer import score_bbox, score_grid
 
 LLAMA_SERVER_URL = os.environ.get("LLAMA_SERVER_URL", "https://llama.ai.rkth.io")
 DATASET_DIR = os.environ.get("DATASET_DIR", "dataset/output")
-
-from fastapi.staticfiles import StaticFiles
 
 app = FastAPI()
 
@@ -35,20 +38,42 @@ async def get_models():
 @app.get("/api/categories")
 async def get_categories():
     manifest = _load_manifest()
-    cats: dict[str, int] = {}
+    # Group by category, track parent_category
+    cats: dict[str, dict] = {}
     for img in manifest["images"]:
         cat = img["category"]
-        cats[cat] = cats.get(cat, 0) + 1
+        if cat not in cats:
+            cats[cat] = {
+                "count": 0,
+                "parent_category": img.get("parent_category", "localization"),
+                "task_type": img.get("task_type", "localization"),
+            }
+        cats[cat]["count"] += 1
+
+    def format_name(cat_id: str) -> str:
+        # loc_512x512_small -> 512x512 small
+        # grid_3x3_512x512 -> 3x3 grid 512x512
+        if cat_id.startswith("loc_"):
+            parts = cat_id[4:]
+            return parts.replace("_", " ").replace("x", "\u00d7", 1)
+        elif cat_id.startswith("grid_"):
+            parts = cat_id[5:].split("_")
+            grid = parts[0].replace("x", "\u00d7")
+            res = parts[1].replace("x", "\u00d7")
+            return f"{grid} grid {res}"
+        return cat_id
 
     return {
         "categories": [
             {
                 "id": cat_id,
-                "name": cat_id.replace("_", " ").replace("x", "\u00d7", 1),
-                "description": f"Resolution {cat_id.split('_')[0]}, shape size {cat_id.split('_')[1]}",
-                "task_count": count,
+                "name": format_name(cat_id),
+                "description": f"{info['task_type']} task",
+                "task_count": info["count"],
+                "parent_category": info["parent_category"],
+                "task_type": info["task_type"],
             }
-            for cat_id, count in sorted(cats.items())
+            for cat_id, info in sorted(cats.items())
         ]
     }
 
@@ -56,29 +81,24 @@ async def get_categories():
 async def websocket_eval(ws: WebSocket):
     await ws.accept()
     try:
-        # Receive start message
         start_msg = await ws.receive_json()
         model = start_msg.get("model", "")
         categories = start_msg.get("categories", [])
         sampling_params = start_msg.get("samplingParams", {})
-        prompt = start_msg.get("prompt", DEFAULT_PROMPT)
+        prompt_override = start_msg.get("prompt", "")
 
         manifest = _load_manifest()
-
-        # Filter tasks by selected categories
         tasks = [img for img in manifest["images"] if img["category"] in categories]
-        total_tasks = len(tasks)
 
-        # Group by category for scoring
         category_results: dict[str, list] = {}
         task_index = 0
 
         for task in tasks:
             cat = task["category"]
+            task_type = task.get("task_type", "localization")
             if cat not in category_results:
                 category_results[cat] = []
 
-            # Notify task start
             await ws.send_json({
                 "type": "task_start",
                 "category": cat,
@@ -86,13 +106,20 @@ async def websocket_eval(ws: WebSocket):
                 "taskName": task["id"],
             })
 
-            # Load image and run completion
             image_path = os.path.join(DATASET_DIR, task["path"])
             image_b64 = load_image_as_base64(image_path)
 
-            result = await run_completion(model, prompt, image_b64, sampling_params)
+            # Select grammar and prompt based on task type
+            if task_type == "grid_localization":
+                grid_n = task["grid_size"]
+                grammar = grid_gbnf_grammar(grid_n)
+                prompt = prompt_override if prompt_override else grid_prompt(grid_n)
+            else:
+                grammar = BBOX_GBNF_GRAMMAR
+                prompt = prompt_override if prompt_override else DEFAULT_PROMPT
 
-            # Send stats
+            result = await run_completion(model, prompt, image_b64, sampling_params, grammar)
+
             await ws.send_json({
                 "type": "stats",
                 "tokensPerSec": result["tokens_per_sec"],
@@ -100,19 +127,33 @@ async def websocket_eval(ws: WebSocket):
                 "tokensGenerated": result["tokens_generated"],
             })
 
-            # Stream the token output
             await ws.send_json({
                 "type": "token",
                 "text": result["content"],
             })
 
-            # Score
-            pred_bbox = parse_bbox_response(result["content"])
-            gt_bbox = task["bbox"]
-            if pred_bbox:
-                scores = score_bbox(pred_bbox, gt_bbox)
+            # Score based on task type
+            gt = task["ground_truth"]
+            extra_details = {
+                "image_path": f"/dataset/{task['path']}",
+                "task_type": task_type,
+            }
+
+            if task_type == "grid_localization":
+                pred = parse_grid_response(result["content"])
+                if pred:
+                    scores = score_grid(pred, gt, grid_size=grid_n)
+                else:
+                    scores = {"exact_match": 0.0, "manhattan_distance": -1, "chebyshev_distance": -1, "normalized_distance": 1.0, "pred_row": -1, "pred_col": -1, "gt_row": gt["row"], "gt_col": gt["col"]}
+                primary_score = scores["exact_match"]
+                extra_details["grid_size"] = task["grid_size"]
             else:
-                scores = {"iou": 0.0, "error_x": -1, "error_y": -1, "error_width": -1, "error_height": -1}
+                pred_bbox = parse_bbox_response(result["content"])
+                if pred_bbox:
+                    scores = score_bbox(pred_bbox, gt)
+                else:
+                    scores = {"iou": 0.0, "error_x": -1, "error_y": -1, "error_width": -1, "error_height": -1}
+                primary_score = scores["iou"]
 
             task_result = {
                 "category": cat,
@@ -120,28 +161,27 @@ async def websocket_eval(ws: WebSocket):
                 "task_name": task["id"],
                 "prompt": prompt,
                 "response": result["content"],
-                "expected": json.dumps(gt_bbox),
-                "score": {"score": scores["iou"], "details": {**scores, "image_path": f"/dataset/{task['path']}"}},
+                "expected": json.dumps(gt),
+                "score": {"score": primary_score, "details": {**scores, **extra_details}},
                 "tokens_per_sec": result["tokens_per_sec"],
                 "latency_ms": result["latency_ms"],
                 "tokens_generated": result["tokens_generated"],
             }
             category_results[cat].append(task_result)
 
-            # Notify task complete
             await ws.send_json({
                 "type": "task_complete",
                 "category": cat,
                 "taskIndex": task_index,
-                "score": scores["iou"],
+                "score": primary_score,
                 "response": result["content"],
-                "expected": json.dumps(gt_bbox),
-                "details": scores,
+                "expected": json.dumps(gt),
+                "details": {**scores, **extra_details},
             })
 
             task_index += 1
 
-        # Send category scores
+        # Category and overall scores
         cat_scores = {}
         all_task_results = []
         for cat_id, results in category_results.items():
@@ -158,7 +198,6 @@ async def websocket_eval(ws: WebSocket):
                 "score": cat_score,
             })
 
-        # Send final results
         overall_score = sum(cat_scores.values()) / len(cat_scores) if cat_scores else 0
         await ws.send_json({
             "type": "eval_complete",
