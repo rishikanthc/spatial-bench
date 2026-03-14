@@ -85,7 +85,7 @@ async def websocket_eval(ws: WebSocket):
             image_path = os.path.join(DATASET_DIR, task["path"])
             image_b64 = load_image_as_base64(image_path)
 
-            result = await run_completion(prompt, image_b64, sampling_params)
+            result = await run_completion(model, prompt, image_b64, sampling_params)
 
             # Send stats
             await ws.send_json({

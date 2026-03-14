@@ -19,24 +19,38 @@ ws     ::= [ \\t\\n]*\
 DEFAULT_PROMPT = "Locate the shape in this image and return its bounding box as JSON with keys x, y, width, height in pixel coordinates."
 
 
-def build_completion_request(
+def build_chat_completion_request(
+    model: str,
     prompt: str,
     image_b64: str,
     sampling_params: dict[str, Any],
 ) -> dict:
-    """Build the request body for llama-server /completion endpoint."""
+    """Build the request body for llama-server /v1/chat/completions endpoint."""
     return {
-        "prompt": prompt,
-        "image_data": [{"data": image_b64, "id": 10}],
+        "model": model,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/png;base64,{image_b64}"},
+                    },
+                    {
+                        "type": "text",
+                        "text": prompt,
+                    },
+                ],
+            }
+        ],
         "grammar": GBNF_GRAMMAR,
+        "max_tokens": sampling_params.get("n_predict", 512),
         "temperature": sampling_params.get("temperature", 0.1),
         "top_p": sampling_params.get("top_p", 0.9),
         "top_k": sampling_params.get("top_k", 40),
         "min_p": sampling_params.get("min_p", 0.05),
         "repeat_penalty": sampling_params.get("repeat_penalty", 1.1),
-        "n_predict": sampling_params.get("n_predict", 512),
         "seed": sampling_params.get("seed", 42),
-        "stream": False,
     }
 
 
@@ -63,25 +77,28 @@ def load_image_as_base64(image_path: str) -> str:
 
 
 async def run_completion(
+    model: str,
     prompt: str,
     image_b64: str,
     sampling_params: dict[str, Any],
 ) -> dict:
-    """Send a completion request to llama-server and return the response.
+    """Send a chat completion request to llama-server and return the response.
+    Uses /v1/chat/completions with multimodal message format and GBNF grammar.
     Returns dict with keys: content, tokens_per_sec, latency_ms, tokens_generated."""
-    req_body = build_completion_request(prompt, image_b64, sampling_params)
+    req_body = build_chat_completion_request(model, prompt, image_b64, sampling_params)
 
     t0 = time.monotonic()
     async with httpx.AsyncClient(verify=False, timeout=120.0) as client:
-        resp = await client.post(f"{LLAMA_SERVER_URL}/completion", json=req_body)
+        resp = await client.post(f"{LLAMA_SERVER_URL}/v1/chat/completions", json=req_body)
         resp.raise_for_status()
 
     latency_ms = (time.monotonic() - t0) * 1000
     data = resp.json()
 
-    content = data.get("content", "")
-    tokens_generated = data.get("tokens_predicted", 0)
-    tokens_per_sec = (
+    content = data["choices"][0]["message"]["content"]
+    tokens_generated = data.get("usage", {}).get("completion_tokens", 0)
+    timings = data.get("timings", {})
+    tokens_per_sec = timings.get("predicted_per_second",
         tokens_generated / (latency_ms / 1000) if latency_ms > 0 else 0
     )
 
