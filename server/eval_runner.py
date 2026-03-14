@@ -10,11 +10,17 @@ import httpx
 
 LLAMA_SERVER_URL = os.environ.get("LLAMA_SERVER_URL", "https://llama.ai.rkth.io")
 
-GBNF_GRAMMAR = """\
-root   ::= "{" ws "\"x\"" ws ":" ws int "," ws "\"y\"" ws ":" ws int "," ws "\"width\"" ws ":" ws int "," ws "\"height\"" ws ":" ws int ws "}"
-int    ::= [0-9]+
-ws     ::= [ \\t\\n]*\
-"""
+BBOX_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "x": {"type": "integer"},
+        "y": {"type": "integer"},
+        "width": {"type": "integer"},
+        "height": {"type": "integer"},
+    },
+    "required": ["x", "y", "width", "height"],
+    "additionalProperties": False,
+}
 
 DEFAULT_PROMPT = "Locate the shape in this image and return its bounding box as JSON with keys x, y, width, height in pixel coordinates."
 
@@ -43,7 +49,7 @@ def build_chat_completion_request(
                 ],
             }
         ],
-        "grammar": GBNF_GRAMMAR,
+        "json_schema": BBOX_JSON_SCHEMA,
         "max_tokens": sampling_params.get("n_predict", 512),
         "temperature": sampling_params.get("temperature", 0.1),
         "top_p": sampling_params.get("top_p", 0.9),
