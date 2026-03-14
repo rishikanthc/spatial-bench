@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { TaskResult } from '../types';
+import { BBoxOverlay } from './BBoxOverlay';
 
 interface Props {
   result: TaskResult;
@@ -67,22 +68,32 @@ export function TaskDetail({ result }: Props) {
         </pre>
       )}
 
-      {/* Image + Response + Expected in 3-column layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: details.image_path ? '120px 1fr 1fr' : '1fr 1fr', gap: 16, marginTop: 8 }}>
-        {details.image_path && (
-          <div>
-            <p style={labelStyle}>Image</p>
-            <img
-              src={details.image_path as string}
-              alt={result.task_name}
-              style={{
-                width: '100%', height: 'auto',
-                border: '1px solid var(--border)',
-                background: '#fff',
-              }}
-            />
-          </div>
-        )}
+      {/* Image with bbox overlay + Response + Expected */}
+      <div style={{ display: 'grid', gridTemplateColumns: details.image_path ? '220px 1fr 1fr' : '1fr 1fr', gap: 16, marginTop: 8 }}>
+        {details.image_path && (() => {
+          let predBox: { x: number; y: number; width: number; height: number } | null = null;
+          try {
+            const parsed = JSON.parse(result.response);
+            if (parsed && typeof parsed.x === 'number') predBox = parsed;
+          } catch { /* ignore */ }
+
+          let gtBox = { x: 0, y: 0, width: 0, height: 0 };
+          try {
+            gtBox = JSON.parse(result.expected);
+          } catch { /* ignore */ }
+
+          return (
+            <div>
+              <p style={labelStyle}>Overlay</p>
+              <BBoxOverlay
+                imageSrc={details.image_path as string}
+                predicted={predBox}
+                groundTruth={gtBox}
+                displayWidth={200}
+              />
+            </div>
+          );
+        })()}
         <div>
           <p style={labelStyle}>Response</p>
           <pre style={codeBlockStyle}>
