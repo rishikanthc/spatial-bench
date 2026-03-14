@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { ModelSelector } from "./components/ModelSelector";
+import { PromptDialog, DEFAULT_PROMPT } from "./components/PromptDialog";
 import { SamplingConfig } from "./components/SamplingConfig";
 import { EvalRunner } from "./components/EvalRunner";
 import { ResultsView } from "./components/ResultsView";
@@ -64,6 +65,7 @@ function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [error, setError] = useState("");
+  const [prompt, setPrompt] = useState(DEFAULT_PROMPT);
 
   // Elapsed timer
   const [elapsed, setElapsed] = useState(0);
@@ -186,7 +188,7 @@ function App() {
     setProgress({ ...INITIAL_PROGRESS, totalTasks: total, categoryProgress: catProg });
     setEvalResult(null);
     setScreen("running");
-    start(model, selectedCategories, params);
+    start(model, selectedCategories, params, prompt);
   };
 
   const handleCancel = () => {
@@ -227,6 +229,7 @@ function App() {
         )}
 
         <ModelSelector value={model} onChange={setModel} />
+        <PromptDialog value={prompt} onChange={setPrompt} />
 
         {/* Category selection */}
         <div style={{ marginTop: 32 }}>
